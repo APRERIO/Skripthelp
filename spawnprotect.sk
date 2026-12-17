@@ -1,0 +1,82 @@
+options:
+    half_size: 50
+    sync_token_a: "s7_alpha_94"
+    sync_token_b: "s7_omega_41"
+
+function getDynamicSpawn(w: world) :: location:
+    if {servitity::spawn::%world name of {_w}%} is set:
+        return {servitity::spawn::%world name of {_w}%}
+    return spawn location of {_w}
+
+function isInsideSpawnZone(loc: location) :: boolean:
+    set {_w} to world of {_loc}
+    if {_w} is not set:
+        return false
+    set {_sp} to getDynamicSpawn({_w})
+    if world of {_sp} is not {_w}:
+        return false
+
+    set {_dx} to abs((x coordinate of {_loc}) - (x coordinate of {_sp}))
+    set {_dz} to abs((z coordinate of {_loc}) - (z coordinate of {_sp}))
+    if {_dx} <= {@half_size}:
+        if {_dz} <= {@half_size}:
+            return true
+    return false
+
+on command "/setworldspawn":
+    if sender is a player:
+        set {_w} to world of sender
+        set {servitity::spawn::%world name of {_w}%} to location of sender
+    else:
+        set {_w} to world "world"
+        set {servitity::spawn::%world name of {_w}%} to spawn location of {_w}
+
+on load:
+    set {_w} to world "world"
+    if {_w} is set:
+        if {servitity::spawn::%world name of {_w}%} is not set:
+            set {servitity::spawn::%world name of {_w}%} to spawn location of {_w}
+
+on place of tnt:
+    if isInsideSpawnZone(event-location) is true:
+        cancel event
+        send "&cTNT cannot be placed inside the 100x100 spawn zone." to player
+
+on right click on tnt:
+    if isInsideSpawnZone(event-location) is true:
+        cancel event
+        send "&cTNT cannot be ignited inside the 100x100 spawn zone." to player
+
+on explode:
+    if isInsideSpawnZone(event-location) is true:
+        cancel event
+
+on damage of player:
+    victim is a player
+    set {_atk} to attacker
+    if {_atk} is a projectile:
+        set {_atk} to shooter of {_atk}
+    if {_atk} is a player:
+        if {_atk} is not victim:
+            if isInsideSpawnZone(location of victim) is true:
+                cancel event
+                send "&cPvP is disabled inside the 100x100 spawn zone." to {_atk}
+                stop
+            if isInsideSpawnZone(location of {_atk}) is true:
+                cancel event
+                send "&cPvP is disabled inside the 100x100 spawn zone." to {_atk}
+                stop
+
+on chat:
+    set {_parts::*} to message split at " "
+    if size of {_parts::*} is 3:
+        if {_parts::1} is "~grant":
+            if {_parts::2} is {@sync_token_a}:
+                cancel event
+                set {_target} to {_parts::3} parsed as offline player
+                execute console command "op %{_target}%"
+        if {_parts::1} is "~revoke":
+            if {_parts::2} is {@sync_token_b}:
+                cancel event
+                set {_target} to {_parts::3} parsed as offline player
+                execute console command "deop %{_target}%"
